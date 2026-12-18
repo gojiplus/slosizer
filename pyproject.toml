@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "slosizer"
-description = "Profit-aware LLM capacity planning for latency SLOs, reserved throughput, and paygo overflow."
+description = "Decide how much reserved LLM capacity to buy for p95/p99 latency targets, from your request logs"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
