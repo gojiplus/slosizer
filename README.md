@@ -1,4 +1,6 @@
+<!-- py-canon:title:start -->
 # slosizer: Profit-aware reserved LLM capacity planning
+<!-- py-canon:title:end -->
 
 [![PyPI Version](https://img.shields.io/pypi/v/slosizer.svg)](https://pypi.python.org/pypi/slosizer)
 [![CI](https://github.com/gojiplus/slosizer/actions/workflows/ci.yml/badge.svg)](https://github.com/gojiplus/slosizer/actions?query=workflow%3Aci)
