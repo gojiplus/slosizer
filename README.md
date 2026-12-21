@@ -1,5 +1,5 @@
 <!-- py-canon:title:start -->
-# slosizer: Profit-aware reserved LLM capacity planning
+# slosizer: profit-aware reserved LLM capacity planning
 <!-- py-canon:title:end -->
 
 [![PyPI Version](https://img.shields.io/pypi/v/slosizer.svg)](https://pypi.python.org/pypi/slosizer)
