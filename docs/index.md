@@ -2,7 +2,7 @@
 
 ```{include} ../README.md
 ---
-start-after: "# slosizer"
+start-after: "<!-- py-canon:title:end -->"
 ---
 ```
 
