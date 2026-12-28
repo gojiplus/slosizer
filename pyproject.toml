@@ -25,6 +25,7 @@ classifiers = [
 dependencies = [
   "numpy>=2.1.0",
   "pandas>=2.2.3",
+  "scipy>=1.16",
   "matplotlib>=3.10.7",
   "pyarrow>=24,<27",
 ]
@@ -39,6 +40,7 @@ Issues = "https://github.com/gojiplus/slosizer/issues"
 
 [dependency-groups]
 test = [
+  "pillow",
   "pytest>=9.1.1",
   "pytest-cov>=7.1",
 ]
@@ -141,3 +143,11 @@ module-name = "slosizer"
 
 [tool.codespell]
 builtin = "clear,rare,en-GB_to_en-US"
+
+[tool.uv.config-settings-package]
+# The shared runners lack libjpeg headers. The plots in this project use PNG.
+pillow = { jpeg = "disable" }
+
+[tool.uv.sources]
+# Use the upstream fix for GHSA-rr9w-vmjp-9cg9 until PyPI has a patched wheel.
+pillow = { url = "https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz" }
