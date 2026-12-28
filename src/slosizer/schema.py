@@ -254,7 +254,7 @@ class ThroughputTarget:
         """
         parts = ["throughput"]
         if self.percentile is not None:
-            parts.append(f"p{int(self.percentile * 100)}")
+            parts.append(f"p{self.percentile * 100:g}")
         if self.max_overload_probability is not None:
             parts.append(f"overload<={self.max_overload_probability:.3f}")
         return "-".join(parts)
@@ -276,8 +276,10 @@ class LatencyTarget:
         Returns:
             Descriptive label string.
         """
-        percentile = int(self.slo.percentile * 100)
-        return f"latency-p{percentile}<={self.slo.threshold_s:.3f}s"
+        metric = (
+            "queue-delay" if self.slo.metric == LatencyMetric.QUEUE_DELAY else "latency"
+        )
+        return f"{metric}-p{self.slo.percentile * 100:g}<={self.slo.threshold_s:.3f}s"
 
 
 @dataclass(frozen=True)
@@ -289,7 +291,7 @@ class BaselineLatencyModel:
 
     Attributes:
         intercept_s: Base latency in seconds.
-        input_token_s: Seconds per input token.
+        input_token_s: Seconds per uncached input token.
         cached_input_token_s: Seconds per cached input token.
         output_token_s: Seconds per output token.
         thinking_token_s: Seconds per thinking token.
@@ -312,7 +314,10 @@ class BaselineLatencyModel:
         """
         values = (
             self.intercept_s
-            + self.input_token_s * frame["input_tokens"].to_numpy(dtype=float)
+            + self.input_token_s
+            * (frame["input_tokens"] - frame["cached_input_tokens"]).to_numpy(
+                dtype=float
+            )
             + self.cached_input_token_s
             * frame["cached_input_tokens"].to_numpy(dtype=float)
             + self.output_token_s * frame["output_tokens"].to_numpy(dtype=float)

@@ -231,3 +231,20 @@ def test_compare_profit_scenarios_rejects_mixed_currencies(
             ],
             options=options(),
         )
+
+
+def test_hard_slo_accepts_exact_attainment(economic_trace, economic_profile):
+    # 90 misses out of 100. Computing 1 - 0.9 rounds below 0.1.
+    economic_trace.frame["input_tokens"] = [0] * 10 + [100] * 90
+    target = ProfitTarget(latency_slo=LatencySLO(threshold_s=0.5, percentile=0.1))
+    result = plan_profit_capacity(
+        economic_trace,
+        economic_profile,
+        pricing(),
+        target,
+        options=PlanOptions(
+            max_units_to_search=1,
+            baseline_latency_model=BaselineLatencyModel(0, 0.01, 0, 0, 0),
+        ),
+    )
+    assert result.slo_attainment == 0.1

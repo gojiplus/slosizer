@@ -13,6 +13,7 @@ from slosizer._utils import (
     capacity_candidates,
     empirical_quantile,
     round_up_to_increment,
+    with_headroom,
 )
 from slosizer.schema import (
     CapacityProfile,
@@ -72,48 +73,30 @@ def _plan_throughput(
 
     floor_units = float(profile.min_units)
     if target.percentile is not None:
-        quantiles = base_table.groupby("window_s")["required_units"].quantile(
-            target.percentile
-        )
-        floor_units = max(floor_units, float(quantiles.max()))
+        for _, window in base_table.groupby("window_s"):
+            floor_units = max(
+                floor_units,
+                empirical_quantile(window["required_units"], target.percentile),
+            )
 
-    floor_units = float(
-        round_up_to_increment(
-            floor_units, profile.min_units, profile.purchase_increment
-        )
+    floor = round_up_to_increment(
+        floor_units, profile.min_units, profile.purchase_increment
     )
-    floor_units = float(
-        round_up_to_increment(
-            floor_units * (1.0 + options.headroom_factor),
-            profile.min_units,
-            profile.purchase_increment,
-        )
-    )
-
     recommended = None
-    slack_summary = pd.DataFrame()
     for units in _candidate_units(
-        int(floor_units), profile.purchase_increment, options.max_units_to_search
+        floor, profile.purchase_increment, options.max_units_to_search
     ):
-        table = bucket_required_units(
-            trace.frame,
-            profile,
-            units=units,
-            windows_s=target.windows_s,
-            output_token_source=options.output_token_source,
+        if target.max_overload_probability is not None:
+            overload = base_table["required_units"] > units
+            if (
+                overload.groupby(base_table["window_s"]).mean().max()
+                > target.max_overload_probability
+            ):
+                continue
+        recommended = with_headroom(
+            units, options.headroom_factor, profile.purchase_increment
         )
-        summary = summarize_slack(table)
-        if target.max_overload_probability is None:
-            recommended = units
-            slack_summary = summary
-            break
-        if (
-            float(summary["overload_probability"].max())
-            <= target.max_overload_probability
-        ):
-            recommended = units
-            slack_summary = summary
-            break
+        break
 
     if recommended is None:
         raise RuntimeError(
@@ -121,9 +104,14 @@ def _plan_throughput(
             f"Target: {target.label()}, "
             f"search range: {profile.min_units}-{options.max_units_to_search} {profile.unit_name}. "
             f"Try increasing max_units_to_search or relaxing the target "
-            f"(higher percentile or max_overload_probability)."
+            f"(lower percentile or higher max_overload_probability)."
         )
 
+    base_table["reserved_units"] = recommended
+    diff = base_table["required_units"] - recommended
+    base_table["overflow_units"] = diff.clip(lower=0)
+    base_table["spare_units"] = (-diff).clip(lower=0)
+    slack_summary = summarize_slack(base_table)
     metrics: dict[str, float | str] = {
         "planning_percentile": float(target.percentile)
         if target.percentile is not None
@@ -186,10 +174,8 @@ def _plan_latency(
             f"or lowering percentile."
         )
 
-    recommended = round_up_to_increment(
-        recommended_base * (1.0 + options.headroom_factor),
-        profile.min_units,
-        profile.purchase_increment,
+    recommended = with_headroom(
+        recommended_base, options.headroom_factor, profile.purchase_increment
     )
     simulation = simulate_capacity(trace, profile, units=recommended, options=options)
     final_latency = simulation.request_level[metric_col].to_numpy(dtype=float)

@@ -41,9 +41,9 @@ Reserved-capacity systems like GSU/PTU are fundamentally **throughput constructs
 
 Total latency = **model latency** + **queue delay**.
 
-Model latency is how long the LLM takes to process your request with no contention, estimated from token counts and provider throughput rates. Queue delay is waiting time caused by bursty arrivals: when requests arrive faster than capacity can serve them, a backlog forms.
+The baseline estimates how long a request takes with no queue. You can supply a model, fit one from observed latencies, or use the default. Fit on low-load data when possible. If measured latencies already include queueing, adding simulated waiting time can count that delay twice.
 
-The package simulates an FCFS queue against your request trace to estimate tail latencies (p95/p99). More reserved capacity = shorter queues = lower tail latency. The goal is finding the minimum capacity that keeps queue delay acceptable.
+The simulation serves requests in arrival order at a constant aggregate rate. It estimates p95 and p99 for the replayed trace. Provider scheduling, admission rules and variation in processing times can change real tail latency.
 
 ## Two ways to start
 
@@ -191,6 +191,8 @@ result = slz.plan_capacity(
 print(result.recommended_units)
 print(result.slack_summary)
 ```
+
+The planner uses fixed windows starting at time zero, including empty windows and the full window containing the last request. A p95 target means enough capacity for at least 95% of these windows at each duration. The overload limit is checked separately. Headroom applies once to the smallest feasible purchase. Bursts across boundaries and a short final observation period can affect these estimates.
 
 ### Cost-optimal hybrid planning
 
@@ -369,9 +371,13 @@ These numbers are synthetic. They are there to show the mechanics, not to cospla
 
 **Latency vs provisioned capacity**
 
+The baseline trace is replayed at each capacity. A log scale keeps the 1.5-second target visible alongside the one-unit backlog.
+
 ![Latency vs capacity](https://raw.githubusercontent.com/gojiplus/slosizer/main/docs/assets/latency_vs_capacity.png)
 
 **Distribution of required reserved units**
+
+Each curve shows the fraction of fixed windows that exceed a given capacity. The denominator is the number of windows of that duration.
 
 ![Required units distribution](https://raw.githubusercontent.com/gojiplus/slosizer/main/docs/assets/required_units_distribution.png)
 
