@@ -36,13 +36,19 @@ The optimized scenario applies four changes:
 the authoritative result table. The command also prints that table for quick
 inspection, so no second set of numbers is maintained in the documentation.
 
+To refresh the published plots from this run, use `uv run python examples/quickstart.py --refresh-docs`.
+
 ## Rendered plots
 
 ### Latency vs capacity
 
+Both percentiles use the synthetic baseline trace. The log scale keeps the 1.5-second target visible.
+
 ![Latency vs capacity](assets/latency_vs_capacity.png)
 
 ### Distribution of required units
+
+Each curve gives the fraction of baseline windows exceeding the capacity on the horizontal axis. The denominator changes with window length.
 
 ![Required units distribution](assets/required_units_distribution.png)
 
@@ -54,4 +60,4 @@ inspection, so no second set of numbers is maintained in the documentation.
 
 ![Slack trade-off](assets/percentile_tradeoff.png)
 
-The important pattern is not the exact number. It is that stricter tail planning tends to buy more slack, while prompt/token optimizations can collapse the tail and shrink the reserved-capacity bill.
+The optimized scenario changes prompts, cache use and generation lengths together. The comparison cannot isolate any one of these changes or predict savings for a new workload.
