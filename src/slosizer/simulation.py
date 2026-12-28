@@ -6,11 +6,18 @@ latency distributions and capacity utilization.
 
 import warnings
 from collections.abc import Iterable
+from fractions import Fraction
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import nnls
 
-from slosizer._utils import adjusted_work, empirical_quantile
+from slosizer._utils import (
+    adjusted_work,
+    empirical_quantile,
+    scaled_work,
+    selected_output_tokens,
+)
 from slosizer.schema import (
     BaselineLatencyModel,
     CapacityProfile,
@@ -20,16 +27,38 @@ from slosizer.schema import (
 )
 
 
-def _bucket_edges(max_time: float, window_s: float) -> np.ndarray:
-    """Return fixed-width edges including the bucket containing ``max_time``."""
-    n_buckets = int(np.floor(max_time / window_s)) + 1
-    return np.arange(n_buckets + 1, dtype=float) * window_s
+def _bucket_demand(
+    arrivals: np.ndarray,
+    window_s: float,
+    throughput: float,
+    work: np.ndarray,
+    scale: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Assign half-open windows and divide total work by capacity only once."""
+    # Generate each decimal boundary directly. Three 0.1-second windows
+    # end at 0.3, not the next representable float above it.
+    if not np.isfinite(arrivals).all() or np.any(arrivals < 0):
+        raise ValueError("arrival_s must be finite and nonnegative")
+    width = Fraction(str(window_s))
+    n = int(Fraction(str(arrivals.max())) // width) + 1
+    starts = np.arange(n, dtype=float) * width.numerator / width.denominator
+    index = np.searchsorted(starts, arrivals, side="right") - 1
+    totals = np.zeros(n, dtype=object)
+    np.add.at(totals, index, work)
+    capacity = Fraction(str(throughput)) * width * scale
+    required = totals * capacity.denominator / capacity.numerator
+    return (
+        starts,
+        index,
+        np.asarray(totals / scale, dtype=float),
+        np.asarray(required, dtype=float),
+    )
 
 
 def fit_baseline_latency_model(trace: RequestTrace) -> BaselineLatencyModel:
     """Fit a linear latency model from observed latencies.
 
-    Uses ordinary least squares to fit latency as a function of token counts.
+    Uses nonnegative least squares to fit latency as a function of token counts.
     Coefficients are constrained to be non-negative. Only rows with valid
     (non-NaN) latency values are used for fitting.
 
@@ -41,7 +70,7 @@ def fit_baseline_latency_model(trace: RequestTrace) -> BaselineLatencyModel:
     """
     frame = trace.frame
     observed = frame["observed_latency_s"]
-    valid_mask = observed.notna()
+    valid_mask = np.isfinite(observed)
     n_valid = int(valid_mask.sum())
 
     if n_valid < 20:
@@ -58,15 +87,16 @@ def fit_baseline_latency_model(trace: RequestTrace) -> BaselineLatencyModel:
     design = np.column_stack(
         [
             np.ones(n_valid),
-            valid_frame["input_tokens"].to_numpy(dtype=float),
+            (valid_frame["input_tokens"] - valid_frame["cached_input_tokens"]).to_numpy(
+                dtype=float
+            ),
             valid_frame["cached_input_tokens"].to_numpy(dtype=float),
             valid_frame["output_tokens"].to_numpy(dtype=float),
             valid_frame["thinking_tokens"].to_numpy(dtype=float),
         ]
     )
     target = observed.loc[valid_mask].to_numpy(dtype=float)
-    coeffs, *_ = np.linalg.lstsq(design, target, rcond=None)
-    coeffs = np.maximum(coeffs, 0.0)
+    coeffs, _ = nnls(design, target)
     return BaselineLatencyModel(
         intercept_s=float(coeffs[0]),
         input_token_s=float(coeffs[1]),
@@ -106,7 +136,7 @@ def bucket_required_units(
         raise ValueError("profile.throughput_per_unit must be set before simulation.")
 
     arrivals = frame["arrival_s"].to_numpy(dtype=float)
-    work = adjusted_work(frame, profile, output_token_source=output_token_source)
+    work, scale = scaled_work(frame, profile, output_token_source)
     if len(arrivals) == 0:
         return pd.DataFrame(
             columns=pd.Index(
@@ -122,16 +152,11 @@ def bucket_required_units(
         )
 
     rows: list[dict[str, float]] = []
-    max_time = float(arrivals.max())
     for window_s in windows_s:
-        edges = _bucket_edges(max_time, window_s)
-        bucket_index = np.digitize(arrivals, edges, right=False) - 1
-        required_units = np.zeros(len(edges) - 1, dtype=float)
-        scale = float(profile.throughput_per_unit) * float(window_s)
-        for idx, value in zip(bucket_index, work, strict=True):
-            if 0 <= idx < len(required_units):
-                required_units[idx] += value / scale
-        for bucket_start_s, required in zip(edges[:-1], required_units, strict=True):
+        starts, _, _, required_units = _bucket_demand(
+            arrivals, window_s, profile.throughput_per_unit, work, scale
+        )
+        for bucket_start_s, required in zip(starts, required_units, strict=True):
             rows.append(
                 {
                     "window_s": float(window_s),
@@ -171,13 +196,11 @@ def bucket_with_tokens(
     Raises:
         ValueError: If profile.throughput_per_unit is not set.
     """
-    from slosizer._utils import selected_output_tokens
-
     if profile.throughput_per_unit is None:
         raise ValueError("profile.throughput_per_unit must be set before simulation.")
 
     arrivals = frame["arrival_s"].to_numpy(dtype=float)
-    work = adjusted_work(frame, profile, output_token_source=output_token_source)
+    work, scale = scaled_work(frame, profile, output_token_source)
 
     input_tokens = frame["input_tokens"].to_numpy(dtype=float)
     cached_input = frame["cached_input_tokens"].to_numpy(dtype=float)
@@ -202,29 +225,13 @@ def bucket_with_tokens(
             )
         )
 
-    max_time = float(arrivals.max())
-    edges = _bucket_edges(max_time, window_s)
-
-    n_buckets = len(edges) - 1
-    bucket_index = np.digitize(arrivals, edges, right=False) - 1
-
-    bucket_work = np.zeros(n_buckets, dtype=float)
-    bucket_input = np.zeros(n_buckets, dtype=float)
-    bucket_cached = np.zeros(n_buckets, dtype=float)
-    bucket_output = np.zeros(n_buckets, dtype=float)
-    bucket_thinking = np.zeros(n_buckets, dtype=float)
-
-    scale = float(profile.throughput_per_unit) * float(window_s)
-
-    for i, (idx, w) in enumerate(zip(bucket_index, work, strict=True)):
-        if 0 <= idx < n_buckets:
-            bucket_work[idx] += w
-            bucket_input[idx] += input_tokens[i]
-            bucket_cached[idx] += cached_input[i]
-            bucket_output[idx] += output_tokens[i]
-            bucket_thinking[idx] += thinking_tokens[i]
-
-    required_units = bucket_work / scale
+    starts, index, bucket_work, required_units = _bucket_demand(
+        arrivals, window_s, profile.throughput_per_unit, work, scale
+    )
+    bucket_input = np.bincount(index, weights=input_tokens)
+    bucket_cached = np.bincount(index, weights=cached_input)
+    bucket_output = np.bincount(index, weights=output_tokens)
+    bucket_thinking = np.bincount(index, weights=thinking_tokens)
     capacity = float(units)
     overflow_units = np.maximum(0.0, required_units - capacity)
     overflow_fraction = np.divide(
@@ -237,7 +244,7 @@ def bucket_with_tokens(
 
     return pd.DataFrame(
         {
-            "bucket_start_s": edges[:-1],
+            "bucket_start_s": starts,
             "window_s": float(window_s),
             "required_units": required_units,
             "overflow_units": overflow_units,
@@ -275,8 +282,8 @@ def summarize_slack(slack_table: pd.DataFrame) -> pd.DataFrame:
                 "window_s": float(window_s),
                 "reserved_units": reserved,
                 "avg_required_units": float(required.mean()),
-                "p95_required_units": float(required.quantile(0.95)),
-                "p99_required_units": float(required.quantile(0.99)),
+                "p95_required_units": empirical_quantile(required, 0.95),
+                "p99_required_units": empirical_quantile(required, 0.99),
                 "avg_spare_units": float(spare.mean()),
                 "avg_spare_fraction": float((spare / max(reserved, 1e-9)).mean())
                 if reserved
@@ -324,7 +331,7 @@ def simulate_capacity(
     if units < 1:
         raise ValueError("units must be at least 1 for latency simulation.")
 
-    frame = trace.frame.copy()
+    frame = trace.frame.sort_values("arrival_s", kind="stable").copy()
     arrivals = frame["arrival_s"].to_numpy(dtype=float)
     if len(arrivals) < 2:
         raise ValueError("latency simulation requires at least two requests.")
@@ -336,7 +343,10 @@ def simulate_capacity(
     work = adjusted_work(
         frame, profile, output_token_source=options.output_token_source
     )
-    baseline = baseline_model.predict(frame)
+    prediction_frame = frame.assign(
+        output_tokens=selected_output_tokens(frame, options.output_token_source)
+    )
+    baseline = baseline_model.predict(prediction_frame)
     service_rate = float(units) * float(profile.throughput_per_unit)
 
     backlog = 0.0

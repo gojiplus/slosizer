@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
+from fractions import Fraction
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -30,6 +32,11 @@ def round_up_to_increment(units: float, minimum: int, increment: int) -> int:
     return int(math.ceil(base / increment) * increment)
 
 
+def with_headroom(units: int, factor: float, increment: int) -> int:
+    """Add a decimal buffer to a feasible purchase before rounding up once."""
+    return math.ceil(units * (1 + Fraction(str(factor))) / increment) * increment
+
+
 def capacity_candidates(minimum: int, increment: int, maximum: int) -> list[int]:
     """Return legal nonzero capacity choices within a search limit.
 
@@ -45,7 +52,11 @@ def capacity_candidates(minimum: int, increment: int, maximum: int) -> list[int]
 
 def empirical_quantile(values: np.ndarray | pd.Series, quantile: float) -> float:
     """Return the inverse empirical CDF at ``quantile`` without interpolation."""
-    return float(np.quantile(values, quantile, method="inverted_cdf"))
+    # Compare the attained share directly. For example, computing
+    # ceil(100 * 0.07) would select observation eight instead of seven.
+    n = len(values)
+    rank = bisect_left(range(1, n + 1), quantile, key=lambda k: k / n)
+    return float(np.partition(np.asarray(values), rank)[rank])
 
 
 def selected_output_tokens(
@@ -70,8 +81,8 @@ def selected_output_tokens(
         raise ValueError(f"output_token_source must be one of: {allowed}") from error
 
     if token_source is OutputTokenSource.MAX_OUTPUT_TOKENS:
-        return frame["max_output_tokens"].to_numpy(dtype=float)
-    return frame["output_tokens"].to_numpy(dtype=float)
+        return frame["max_output_tokens"].to_numpy()
+    return frame["output_tokens"].to_numpy()
 
 
 def adjusted_work(
@@ -93,36 +104,38 @@ def adjusted_work(
     Returns:
         Array of adjusted work values per request.
     """
-    inputs = frame["input_tokens"].to_numpy(dtype=float)
-    cached = frame["cached_input_tokens"].to_numpy(dtype=float)
+    work, scale = scaled_work(frame, profile, output_token_source)
+    return np.asarray(work / scale, dtype=float)
+
+
+def scaled_work(
+    frame: pd.DataFrame, profile: CapacityProfile, output_token_source: str
+) -> tuple[np.ndarray, int]:
+    """Express decimal token weights in a common integer unit before summing."""
+    inputs = frame["input_tokens"].to_numpy()
+    cached = frame["cached_input_tokens"].to_numpy()
     outputs = selected_output_tokens(frame, output_token_source)
-    thinking = frame["thinking_tokens"].to_numpy(dtype=float)
-
-    input_weight = np.full(len(frame), profile.input_weight, dtype=float)
-    cached_weight = np.full(len(frame), profile.cached_input_weight, dtype=float)
-    output_weight = np.full(len(frame), profile.output_weight, dtype=float)
-    thinking_weight = np.full(len(frame), profile.thinking_weight, dtype=float)
-
-    if profile.long_input_threshold is not None:
-        mask = inputs > float(profile.long_input_threshold)
-        if profile.long_input_input_weight is not None:
-            input_weight = np.where(mask, profile.long_input_input_weight, input_weight)
-        if profile.long_input_cached_input_weight is not None:
-            cached_weight = np.where(
-                mask, profile.long_input_cached_input_weight, cached_weight
-            )
-        if profile.long_input_output_weight is not None:
-            output_weight = np.where(
-                mask, profile.long_input_output_weight, output_weight
-            )
-        if profile.long_input_thinking_weight is not None:
-            thinking_weight = np.where(
-                mask, profile.long_input_thinking_weight, thinking_weight
-            )
-
-    return (
-        (inputs - cached) * input_weight
-        + cached * cached_weight
-        + outputs * output_weight
-        + thinking * thinking_weight
+    thinking = frame["thinking_tokens"].to_numpy()
+    columns = (
+        (inputs - cached, profile.input_weight, profile.long_input_input_weight),
+        (cached, profile.cached_input_weight, profile.long_input_cached_input_weight),
+        (outputs, profile.output_weight, profile.long_input_output_weight),
+        (thinking, profile.thinking_weight, profile.long_input_thinking_weight),
     )
+    weights = {
+        value: Fraction(str(value))
+        for _, normal, long in columns
+        for value in (normal, long)
+        if value is not None
+    }
+    scale = math.lcm(*(w.denominator for w in weights.values()))
+    prices = {value: int(w * scale) for value, w in weights.items()}
+    # Python integers also cover profiles whose common denominator or
+    # accumulated work exceeds the range of a NumPy int64.
+    work = np.zeros(len(frame), dtype=object)
+    for counts, normal, long in columns:
+        price = prices[normal]
+        if profile.long_input_threshold is not None and long is not None:
+            price = np.where(inputs > profile.long_input_threshold, prices[long], price)
+        work += counts.astype(np.int64).astype(object) * price
+    return work, scale

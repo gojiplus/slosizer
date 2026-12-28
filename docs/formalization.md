@@ -19,7 +19,7 @@
 Each request has:
 
 - arrival time `t`
-- input tokens `I`
+- total input tokens `I`, including cached tokens
 - cached input tokens `C`
 - output tokens `O`
 - thinking tokens `H`
@@ -33,7 +33,7 @@ A provider profile supplies the burndown weights:
 
 The request work is:
 
-`B = w_in * I + w_cache * C + w_out * O + w_think * H`
+`B = w_in * (I - C) + w_cache * C + w_out * O + w_think * H`
 
 If a profile has long-context rules, the weights can change once the input-token threshold is crossed.
 
@@ -55,6 +55,10 @@ That lets us compute:
 - expected overflow `E[(X_n - G)+]`
 - average spare capacity `E[(G - X_n)+]`
 
+Windows start at zero and are closed on the left and open on the right. We keep every window through the one containing the last request, with the full capacity allowance for that window. The final window may be only partly observed. These are fixed buckets. A burst on either side of a boundary can overload a sliding window even if both fixed buckets fit.
+
+A p95 plan uses the smallest demand value covering at least 95% of windows, separately for each duration. After finding the smallest legal purchase satisfying both the percentile and overload constraints, add headroom and round up to the next legal purchase. The search limit applies before headroom.
+
 ## Latency planning
 
 Reserved capacity affects latency through queueing, not through the intrinsic model floor.
@@ -65,6 +69,8 @@ Where:
 
 - `L_base`: model latency with no capacity contention
 - `W`: queue delay caused by backlog
+
+The baseline is a nonnegative least-squares fit to uncached input, cached input, output and thinking tokens, plus an intercept. Estimate it on low-load traffic or supply a calibrated model. Fitting to congested requests can absorb some of the queue delay into the baseline. A point prediction also omits residual variation in service time. With maximum output selected, both the workload and the baseline prediction use that output count.
 
 The package uses a simple FCFS fluid queue:
 

@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Sum weighted token counts before dividing by bucket capacity. Throughput and hybrid pricing share the same arithmetic, including fractional windows and cache discounts.
+- Apply headroom after enforcing overload limits. Use the smallest observed value meeting the requested percentile across throughput, hybrid and latency planning. Interpolating between buckets could change a purchase even when the smaller purchase met the target.
+- Fit nonnegative baseline coefficients jointly with SciPy. Charge each cached input token once, apply selected output counts to the baseline, and replay arrivals in order.
+- Regenerate the demo plots from the current traces. Compare overload shares across unequal window counts and show the requested latency metric.
+
 ## [0.3.1] - 2026-08-17
 
 ### Changed

@@ -124,7 +124,7 @@ def plan_profit_capacity(
             latency <= target.latency_slo.threshold_s
         )
         bad_requests = int((~successful_requests).sum())
-        slo_attainment = 1.0 - bad_requests / len(latency)
+        slo_attainment = (len(latency) - bad_requests) / len(latency)
         meets_slo = slo_attainment >= target.latency_slo.percentile
         provisioned_cost_hourly = units * pricing.provisioned.cost_per_unit_hour
         slo_cost_hourly = (

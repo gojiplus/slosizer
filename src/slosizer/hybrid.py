@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from slosizer._utils import capacity_candidates, round_up_to_increment
+from slosizer._utils import (
+    capacity_candidates,
+    empirical_quantile,
+    round_up_to_increment,
+    with_headroom,
+)
 from slosizer.schema import (
     CapacityProfile,
     HybridPlanResult,
@@ -305,8 +310,8 @@ def plan_hybrid_capacity(
         if buckets.empty:
             percentile_units = profile.min_units
         else:
-            percentile_units = float(
-                buckets["required_units"].quantile(provision_percentile)
+            percentile_units = empirical_quantile(
+                buckets["required_units"], provision_percentile
             )
         provisioned_units = round_up_to_increment(
             percentile_units, profile.min_units, profile.purchase_increment
@@ -387,10 +392,8 @@ def plan_hybrid_capacity(
         provisioned_units = best_units
         costs = best_costs
 
-    headroom_units = round_up_to_increment(
-        provisioned_units * (1.0 + options.headroom_factor),
-        profile.min_units if provisioned_units > 0 else 0,
-        profile.purchase_increment,
+    headroom_units = with_headroom(
+        provisioned_units, options.headroom_factor, profile.purchase_increment
     )
     if headroom_units != provisioned_units:
         provisioned_units = headroom_units
