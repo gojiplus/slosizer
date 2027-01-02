@@ -8,7 +8,7 @@ description = "Decide how much reserved LLM capacity to buy for p95/p99 latency 
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 authors = [
   {name = "Gaurav Sood"}
 ]
@@ -17,14 +17,14 @@ classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Scientific/Engineering",
   "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = [
-  "numpy>=2.1.0",
-  "pandas>=2.2.3",
+  "numpy>=2.3.2",
+  "pandas>=2.3.3",
   "matplotlib>=3.10.7",
   "pyarrow>=24,<27",
 ]
@@ -88,7 +88,7 @@ fail_under = 85
 
 [tool.ruff]
 line-length = 88
-target-version = "py313"
+target-version = "py314"
 
 [tool.ruff.lint]
 external = ["DOC"]

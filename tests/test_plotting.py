@@ -1,10 +1,13 @@
 """Tests for plotting contracts."""
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
 from slosizer.plotting import plot_slack_tradeoff
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_slack_tradeoff_uses_shortest_available_window(tmp_path: Path) -> None:

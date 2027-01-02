@@ -4,14 +4,17 @@ This module defines the schema classes used throughout slosizer for representing
 request traces, capacity profiles, SLO targets, and planning results.
 """
 
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date
 from enum import StrEnum
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
-import pandas as pd
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from datetime import date
+
+    import pandas as pd
 
 Percentile = float
 HybridStrategy = Literal["cost_optimal", "percentile_split"]
@@ -592,7 +595,7 @@ class HybridTarget:
 
     strategy: HybridStrategy
     provision_percentile: float | None = None
-    latency_slo: "LatencySLO | None" = None
+    latency_slo: LatencySLO | None = None
 
     def __post_init__(self) -> None:
         if self.strategy not in ("cost_optimal", "percentile_split"):

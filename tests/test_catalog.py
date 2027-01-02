@@ -1,10 +1,13 @@
 """Tests for external capacity catalogs."""
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from slosizer.catalog import load_capacity_profiles
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_load_capacity_profiles(tmp_path: Path):
