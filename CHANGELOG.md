@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
+- Require Python 3.14 or later. Python 3.13 users can stay on 0.3.1.
+- Require NumPy 2.3.2, pandas 2.3.3 and Matplotlib 3.10.7 or later. PyArrow versions 24 through 26 are supported.
+
 ## [0.3.1] - 2026-08-17
 
 ### Changed

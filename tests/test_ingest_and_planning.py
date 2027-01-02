@@ -1,3 +1,6 @@
+import tomllib
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -5,7 +8,8 @@ import slosizer as slz
 
 
 def test_public_version_matches_project_metadata() -> None:
-    assert slz.__version__ == "0.3.1"
+    project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    assert slz.__version__ == tomllib.loads(project.read_text())["project"]["version"]
 
 
 def test_ingest_normalizes_columns() -> None:

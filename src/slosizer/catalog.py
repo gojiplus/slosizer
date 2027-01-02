@@ -1,15 +1,13 @@
 """Load versioned provider capacity facts from TOML catalogs."""
 
 import tomllib
+from collections.abc import Mapping  # noqa: TC003
 from datetime import date
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from slosizer.schema import CapacityProfile
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 
 def _parse_catalog(data: Mapping[str, Any]) -> dict[str, CapacityProfile]:

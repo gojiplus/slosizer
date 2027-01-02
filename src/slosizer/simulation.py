@@ -5,7 +5,7 @@ latency distributions and capacity utilization.
 """
 
 import warnings
-from typing import TYPE_CHECKING
+from collections.abc import Iterable  # noqa: TC003
 
 import numpy as np
 import pandas as pd
@@ -18,9 +18,6 @@ from slosizer.schema import (
     RequestTrace,
     SimulationResult,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
 
 
 def _bucket_edges(max_time: float, window_s: float) -> np.ndarray:
