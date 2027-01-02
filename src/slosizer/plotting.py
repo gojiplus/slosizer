@@ -1,8 +1,7 @@
 """Visualization functions for capacity planning results."""
 
-from collections.abc import Iterable
 from dataclasses import replace
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -12,6 +11,10 @@ from slosizer.simulation import (
     fit_baseline_latency_model,
     simulate_capacity,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from pathlib import Path
 
 
 def _maybe_save(path: str | Path | None) -> None:

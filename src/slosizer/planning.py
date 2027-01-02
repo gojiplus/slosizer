@@ -4,8 +4,8 @@ This module provides functions to determine optimal reserved capacity
 based on throughput or latency targets.
 """
 
-from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -28,6 +28,9 @@ from slosizer.simulation import (
     simulate_capacity,
     summarize_slack,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 def _candidate_units(
