@@ -1,7 +1,9 @@
 """Visualization functions for capacity planning results."""
 
+# Runtime annotation inspection needs these imports.
+from collections.abc import Iterable  # noqa: TC003
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from pathlib import Path  # noqa: TC003
 
 import pandas as pd
 
@@ -11,10 +13,6 @@ from slosizer.simulation import (
     fit_baseline_latency_model,
     simulate_capacity,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
-    from pathlib import Path
 
 
 def _maybe_save(path: str | Path | None) -> None:

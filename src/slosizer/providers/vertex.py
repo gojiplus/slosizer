@@ -5,12 +5,11 @@ provider changes do not require editing planning logic.
 """
 
 from functools import cache
-from typing import TYPE_CHECKING
 
 from slosizer.catalog import load_builtin_capacity_profiles
 
-if TYPE_CHECKING:
-    from slosizer.schema import CapacityProfile
+# Runtime annotation inspection needs these imports.
+from slosizer.schema import CapacityProfile  # noqa: TC001
 
 
 @cache

@@ -4,17 +4,15 @@ This module defines the schema classes used throughout slosizer for representing
 request traces, capacity profiles, SLO targets, and planning results.
 """
 
+# Runtime annotation inspection needs these imports.
+from collections.abc import Mapping  # noqa: TC003
 from dataclasses import dataclass, field
+from datetime import date  # noqa: TC003
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 import numpy as np
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from datetime import date
-
-    import pandas as pd
+import pandas as pd  # noqa: TC002
 
 Percentile = float
 HybridStrategy = Literal["cost_optimal", "percentile_split"]
